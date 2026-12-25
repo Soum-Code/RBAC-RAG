@@ -12,6 +12,8 @@ CREATE TABLE chunks (
 ) PARTITION BY LIST (tenant_id);
 
 CREATE INDEX chunks_access_idx ON chunks (tenant_id, min_role);
+-- A retried upload adds no copies. min_role is included so a conflict never reveals a chunk the caller cannot read.
+CREATE UNIQUE INDEX chunks_unique_idx ON chunks (tenant_id, doc_id, min_role, md5(content));
 CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops);
 
 -- Unset or empty settings become NULL, so a connection without an identity sees nothing.

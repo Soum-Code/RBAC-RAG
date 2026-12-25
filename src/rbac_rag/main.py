@@ -11,11 +11,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from rbac_rag.auth import Principal, current_principal
 from rbac_rag.config import Settings
 from rbac_rag.retrieval import insert_chunks, make_pool, search
 
+# The largest valid upload, 100 chunks of 4,000 characters written as 12-byte JSON escapes, is just over 4.8 MB.
+MAX_BODY = 5_000_000
 Embedder = Callable[[list[str]], list[list[float]]]
 log = logging.getLogger("rbac_rag")
 
@@ -70,6 +73,26 @@ class DocumentResponse(BaseModel):
     inserted: int
 
 
+class LimitBody:
+    """Keep an oversized body out of memory. FastAPI reads the whole body before it checks the token."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        size = 0
+
+        async def limited() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY:
+                raise HTTPException(413, "request body is too large")
+            return message
+
+        await self.app(scope, limited, send)
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         entry = {"time": self.formatTime(record), "level": record.levelname, "event": record.getMessage()}
@@ -120,6 +143,7 @@ def create_app(settings: Settings | None = None, embedder: Embedder | None = Non
 
     app = FastAPI(title="RBAC-RAG", version="0.1.0", lifespan=lifespan)
     app.state.settings = config
+    app.add_middleware(LimitBody)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:

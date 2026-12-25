@@ -33,6 +33,7 @@ EXACT_LIMIT = 5000
 INSERT_SQL = """
 INSERT INTO chunks (tenant_id, min_role, doc_id, content, embedding)
 VALUES (%s, %s, %s, %s, %s::vector)
+ON CONFLICT DO NOTHING
 """
 
 # true = local to the transaction, so nothing survives on a pooled connection
@@ -111,4 +112,4 @@ def insert_chunks(
         conn.execute("SELECT add_tenant(%s)", (principal.tenant_id,))
     with identity(pool, principal) as conn, conn.cursor() as cur:
         cur.executemany(INSERT_SQL, rows)
-    return len(rows)
+        return cur.rowcount  # a repeated upload adds nothing

@@ -1,3 +1,4 @@
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -5,6 +6,7 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
+from rbac_rag.main import MAX_BODY
 from rbac_rag.retrieval import CONTEXT_SQL
 from tests.attacks import SEARCH, bearer, token
 from tests.conftest import DOCS_PER_LEVEL, make_client, text_of
@@ -77,6 +79,36 @@ def test_database_denies_without_the_api(database):
                 "INSERT INTO chunks (tenant_id, min_role, doc_id, content, embedding)"
                 " SELECT 'globex', 1, 'x', 'x', array_fill(0.1, ARRAY[384])::vector"
             )
+
+
+def test_a_repeated_upload_adds_nothing(client, database):
+    def upload(level, content, min_role):
+        body = {"doc_id": "retry", "chunks": [{"content": content, "min_role": min_role}]}
+        return client.post("/v1/documents", headers=bearer(token("acme", level)), json=body).json()
+
+    assert upload(4, "salaries", 4) == {"inserted": 1}
+    assert upload(4, "salaries", 4) == {"inserted": 0}
+    assert upload(4, "salaries v2", 4) == {"inserted": 1}
+    # the same text at a level the caller can read is stored, so the reply does not reveal the level 4 copy
+    assert upload(1, "salaries", 1) == {"inserted": 1}
+    with psycopg.connect(database.admin) as conn:
+        assert conn.execute("DELETE FROM chunks WHERE doc_id = 'retry'").rowcount == 3
+
+
+def test_an_oversized_body_is_refused_without_a_token(client):
+    response = client.post(SEARCH, content=b" " * (MAX_BODY + 1), headers={"Content-Type": "application/json"})
+    assert response.status_code == 413
+
+
+def test_the_largest_valid_upload_fits(client, database):
+    # 100 chunks of 4,000 characters, each written as a 12-byte JSON escape
+    chunks = [{"content": "\U0001f600" * 3_996 + f"{i:04}", "min_role": 1} for i in range(100)]
+    body = {"doc_id": "big", "chunks": chunks}
+    headers = bearer(token("acme", 1)) | {"Content-Type": "application/json"}
+    response = client.post("/v1/documents", content=json.dumps(body), headers=headers)
+    assert response.json() == {"inserted": 100}
+    with psycopg.connect(database.admin) as conn:
+        conn.execute("DELETE FROM chunks WHERE doc_id = 'big'")
 
 
 def test_new_tenants_get_their_own_partition(client, database):

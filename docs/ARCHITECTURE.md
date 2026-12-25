@@ -34,11 +34,12 @@ FastAPI serves the OpenAPI document at `/openapi.json` and `/docs`.
 | Route | Body | Result |
 |---|---|---|
 | `POST /v1/search` | `query`, `top_k` (1-50, default 10) | 200 with `hits` |
-| `POST /v1/documents` | `doc_id`, `chunks[]` of `content`, `min_role` | 201; 403 if `min_role` is above the caller's level |
+| `POST /v1/documents` | `doc_id`, `chunks[]` of `content`, `min_role` | 201 with the number `inserted`; 403 if `min_role` is above the caller's level |
 | `GET /healthz` | none | 200 when the database answers |
 
 Unknown body fields get 422, so a `tenant_id` in the body is an error and not silently ignored. Text longer than the model's
-256 tokens also gets 422, because the model would ignore the rest of it. When the database is unreachable the API answers 503.
+256 tokens also gets 422, because the model would ignore the rest of it. A body over 5 MB gets 413,
+before the token is checked. When the database is unreachable the API answers 503.
 
 ## Schema decisions
 
@@ -60,7 +61,9 @@ The schema is [db/01_schema.sql](../db/01_schema.sql).
   comes back short. PostgreSQL cannot be left to make this choice: it relies on statistics that can be out of date, so it can pick
   HNSW for a role that has become rare and return too few chunks. `tests/test_recall.py` reproduces that.
 - **Statements are not prepared**, so each plan uses the caller's real tenant size.
-- **Re-posting a `doc_id` adds chunks.** A uniqueness error would tell a low role that a document it cannot read exists.
+- **A repeated upload adds nothing.** A chunk with the same `doc_id`, level and text is skipped, so a client can retry safely.
+  The same text at another level is stored, because skipping it would tell a low role that a chunk it cannot read exists. New
+  text under an existing `doc_id` is added beside the old text and does not replace it.
 
 ## Dependencies
 
