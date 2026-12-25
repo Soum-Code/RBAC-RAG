@@ -97,9 +97,12 @@ def load_embedder(model_name: str) -> Embedder:
             tokens = model.tokenizer(texts, truncation=False, verbose=False)["input_ids"]
             if max(map(len, tokens)) > limit:
                 raise TextTooLong(f"text is longer than the model's limit of {limit} tokens")
-            vectors: list[list[float]] = model.encode(
-                texts, normalize_embeddings=True, show_progress_bar=False
-            ).tolist()
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), 4):  # small batches, so a search does not wait for a whole upload
+            with lock:
+                batch = model.encode(texts[start : start + 4], normalize_embeddings=True, show_progress_bar=False)
+            vectors += batch.tolist()
+            time.sleep(0.001)  # lets a waiting thread take the lock
         return vectors
 
     return embed

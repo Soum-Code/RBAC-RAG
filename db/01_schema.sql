@@ -32,8 +32,13 @@ DECLARE
     partition text := 'chunks_' || md5(tenant);  -- a 63-character tenant would not fit in a table name
 BEGIN
     IF to_regclass(partition) IS NULL THEN
-        LOCK TABLE chunks IN ACCESS EXCLUSIVE MODE;  -- two first uploads at once: the second one waits
-        EXECUTE format('CREATE TABLE IF NOT EXISTS %I PARTITION OF chunks FOR VALUES IN (%L)', partition, tenant);
+        -- Two first uploads at once: the second one waits. Reads and inserts do not wait for this lock, but they would
+        -- for CREATE TABLE ... PARTITION OF, so the table is created on its own and then attached.
+        LOCK TABLE chunks IN SHARE UPDATE EXCLUSIVE MODE;
+        IF to_regclass(partition) IS NULL THEN
+            EXECUTE format('CREATE TABLE %I (LIKE chunks INCLUDING CONSTRAINTS INCLUDING STORAGE)', partition);
+            EXECUTE format('ALTER TABLE chunks ATTACH PARTITION %I FOR VALUES IN (%L)', partition, tenant);
+        END IF;
     END IF;
 END $$;
 REVOKE EXECUTE ON FUNCTION add_tenant(text) FROM PUBLIC;

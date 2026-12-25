@@ -107,7 +107,7 @@ def insert_chunks(
         (principal.tenant_id, min_role, doc_id, content, to_vector(vector))
         for (content, min_role), vector in zip(chunks, vectors, strict=True)
     ]
-    with pool.connection() as conn:  # its own transaction, so the lock for a new partition is brief
+    with pool.connection() as conn:  # its own transaction, so other new tenants wait only briefly
         conn.execute("SELECT add_tenant(%s)", (principal.tenant_id,))
     with identity(pool, principal) as conn, conn.cursor() as cur:
         cur.executemany(INSERT_SQL, rows)

@@ -49,7 +49,8 @@ The schema is [db/01_schema.sql](../db/01_schema.sql).
 - **Identity is transaction-local.** `set_config(..., true)` ends with the transaction, so a pooled connection carries nothing over.
 - **One partition per tenant, each with its own HNSW index.** Another tenant's chunks are never visited, which raises recall. The
   API does not own the table, so it cannot create partitions. It calls `add_tenant`, a function that runs as the owner and can do
-  only that, before it stores a document. A new partition briefly locks the whole table, once per tenant.
+  only that, before it stores a document. Searches and uploads by other tenants
+  carry on while a partition is added.
 - **Vectors stay in the row (`STORAGE PLAIN`).** By default PostgreSQL moves them out of rows over about 2 kB, and exact search
   then needs extra page reads for each chunk.
 - **B-tree instead of GIN.** The original brief asked for GIN. GIN indexes arrays and documents; `(tenant_id, min_role)` is a

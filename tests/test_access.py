@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 
 from rbac_rag.retrieval import CONTEXT_SQL
 from tests.attacks import SEARCH, bearer, token
@@ -91,6 +92,7 @@ def test_new_tenants_get_their_own_partition(client, database):
         assert [hit["content"] for hit in hits] == [f"hello {tenant}"]
     with psycopg.connect(database.admin) as conn:
         assert conn.execute("SELECT count(DISTINCT tableoid) FROM chunks WHERE doc_id = 'new'").fetchone()[0] == 2
+        conn.execute("DELETE FROM chunks WHERE doc_id = 'new'")
 
 
 def test_first_uploads_at_the_same_time(database):
@@ -100,6 +102,14 @@ def test_first_uploads_at_the_same_time(database):
 
     with ThreadPoolExecutor(8) as threads:
         list(threads.map(add, range(16)))  # raises if any call failed
+
+
+def test_a_new_tenant_does_not_wait_for_open_reads(database):
+    # if it waited, every later search would queue behind it
+    with psycopg.connect(database.admin) as reader, psycopg.connect(database.app) as conn:
+        reader.execute("SELECT count(*) FROM chunks")  # its transaction stays open
+        conn.execute("SET lock_timeout = '1s'")
+        conn.execute("SELECT add_tenant('newcomer')")
 
 
 def test_a_partition_cannot_be_read_directly(database):
@@ -126,7 +136,7 @@ def test_dead_connections_are_replaced(database):
 
 
 def test_unreachable_database_is_a_quick_503(database):
-    with make_client(database.app.replace("55433", "1").replace("5432", "1")) as client:
+    with make_client(make_conninfo(database.app, port=1)) as client:
         started = time.monotonic()
         assert client.get("/healthz").status_code == 503
         assert time.monotonic() - started < 10

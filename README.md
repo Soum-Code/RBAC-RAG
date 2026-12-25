@@ -88,8 +88,10 @@ Partitioning mainly buys recall for callers who may see 10,000 chunks or more.
 - **The design was tuned on these 200 queries**, so they are not an independent test of it.
 - **Noise:** two identical baseline runs differed by 0.42 ms at p95. Other programs were running, so absolute times would be lower on
   an idle machine.
-- **Many tenants:** in a separate check with 20 chunks each, search p95 was 11.9 ms with 10 tenants and 11.5 ms with 1,000. A tenant's first
-  upload creates its partition and took about 50 ms. More than 1,000 tenants was not tested.
+- **Many tenants:** in a separate check with 20 chunks each, search p95 was 8.6 ms with 10 tenants and 8.1 ms with 1,000. A tenant's first
+  upload creates its partition and took about 30 ms. More than 1,000 tenants was not tested.
+- **Searches during uploads:** both share one embedding model. While 100 long chunks were being added, a search waited up to 0.17 s for
+  its embedding. The tables above were measured without uploads running.
 
 ## Run it
 
@@ -102,7 +104,8 @@ docker compose exec api python scripts/smoke.py
 ```
 
 The last command adds a confidential document, then checks that an executive finds it and that an employee and another tenant do
-not. The API is at <http://127.0.0.1:8010/docs>. The values in `.env.example` are public: change them for anything but local use.
+not. The API is at <http://127.0.0.1:8010/docs>. The values in `.env.example` are public. For anything but local use, change
+them before the first start: the database keeps the passwords it was created with.
 
 To search by hand:
 
