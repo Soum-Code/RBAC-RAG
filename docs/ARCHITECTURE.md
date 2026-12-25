@@ -1,0 +1,62 @@
+# Architecture (NODE_1)
+
+## Request flow
+
+```mermaid
+flowchart LR
+    C[Client] -->|Bearer JWT + query| V[Verify JWT]
+    V -->|401 if invalid| C
+    V -->|tenant_id, role_level| T[Open transaction, set identity]
+    Q[Embed query on CPU] --> S
+    T --> S[SELECT with WHERE tenant and role]
+    subgraph PG["PostgreSQL 16, pgvector 1.0"]
+        S --> R[Row-level security: same rule again]
+        R --> D[(chunks)]
+    end
+    S -->|permitted rows only| C
+```
+
+## Identity contract
+
+HS256 token, at most 900 s from `iat` to `exp`. The algorithm is fixed in code, never read from the token.
+
+| Claim | Rule |
+|---|---|
+| `iss`, `aud` | must equal `rbac-rag`, `rbac-rag-api` |
+| `iat`, `exp`, `sub` | required |
+| `tenant_id` | text matching `^[a-z0-9][a-z0-9_-]{0,62}$` |
+| `role_level` | integer 1 to 4; text and booleans are rejected |
+
+## Routes
+
+FastAPI serves the OpenAPI document at `/openapi.json` and `/docs`.
+
+| Route | Body | Result |
+|---|---|---|
+| `POST /v1/search` | `query`, `top_k` (1-50, default 10) | 200 with `hits` |
+| `POST /v1/documents` | `doc_id`, `chunks[]` of `content`, `min_role` | 201; 403 if `min_role` is above the caller's level |
+| `GET /healthz` | none | 200 when the database answers |
+
+Unknown body fields get 422, so a `tenant_id` in the body is an error and not silently ignored. Text longer than the model's
+256 tokens also gets 422, because the model would ignore the rest of it. When the database is unreachable the API answers 503.
+
+## Schema decisions
+
+The schema is [db/01_schema.sql](../db/01_schema.sql).
+
+- **Two layers.** The `WHERE` clause and RLS state the same rule. The tests remove each one and show that the other holds.
+- **The API is not the table owner.** Owners and superusers bypass RLS, so the API logs in as `rbac_app`.
+- **Identity is transaction-local.** `set_config(..., true)` ends with the transaction, so a pooled connection carries nothing over.
+- **B-tree instead of GIN.** The original brief asked for GIN. GIN indexes arrays and documents; `(tenant_id, min_role)` is a
+  plain equality plus range, which a B-tree serves directly.
+- **Exact search for small permitted sets.** Each search first counts the caller's permitted chunks, stopping at 5,001. Up to
+  5,000 it compares all of them. Above that it lets PostgreSQL choose, usually HNSW, and falls back to exact search if the page
+  comes back short. PostgreSQL cannot make this choice alone: it assumes tenant and role are independent, so it picks HNSW for
+  a role that is rare inside a large tenant and returns too few chunks. `tests/test_recall.py` reproduces that.
+- **Statements are not prepared**, so each plan uses the caller's real tenant size.
+- **Re-posting a `doc_id` adds chunks.** A uniqueness error would tell a low role that a document it cannot read exists.
+
+## Dependencies
+
+FastAPI, Pydantic v2, pydantic-settings, psycopg 3 with its pool, PyJWT, sentence-transformers (CPU PyTorch), uvicorn.
+Development: pytest, httpx, ruff, mypy, datasets.
