@@ -83,6 +83,8 @@ Partitioning mainly buys recall for callers who may see 10,000 chunks or more.
 
 - **Between 2,489 and 5,000 permitted chunks nothing was measured.** The API still compares every chunk there, so the cost grows with
   the count and probably passes 10 ms before 5,000.
+- **A small share of a very large tenant was not measured.** A caller who may see more than 5,000 chunks gets the HNSW index, tested
+  down to a quarter of the tenant's chunks. Recall can be lower when the share is much smaller.
 - **The design was tuned on these 200 queries**, so they are not an independent test of it.
 - **Noise:** two identical baseline runs differed by 0.42 ms at p95. Other programs were running, so absolute times would be lower on
   an idle machine.

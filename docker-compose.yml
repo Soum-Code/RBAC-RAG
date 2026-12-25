@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?copy .env.example to .env}
     command: ["postgres", "-c", "shared_buffers=1GB", "-c", "maintenance_work_mem=1GB"]
-    shm_size: 1gb
+    shm_size: 2gb  # a parallel index build takes up to maintenance_work_mem of this
     ports: ["127.0.0.1:55433:5432"]
     volumes:
       - ./db:/docker-entrypoint-initdb.d:ro

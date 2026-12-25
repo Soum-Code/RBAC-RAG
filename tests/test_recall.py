@@ -10,12 +10,12 @@ from tests.attacks import SEARCH, bearer, token
 from tests.conftest import fake_embed, make_client
 
 QUERY = "anything"
-ROWS, READABLE = 6_000, 20
+ROWS, READABLE = 6_000, 10  # one index scan reads about 2,400 rows, so it will not find all 10
 
 
 @pytest.fixture(scope="module")
 def expected(database):
-    """A tenant whose 6,000 chunks were all level 1 when PostgreSQL last looked. Then all but 20 moved to level 4.
+    """A tenant whose 6,000 chunks were all level 1 when PostgreSQL last looked. Then all but 10 moved to level 4.
 
     PostgreSQL still expects every chunk to be readable and picks HNSW. Returns the 10 closest readable ids.
     """
@@ -32,7 +32,11 @@ def expected(database):
             (ROWS,),
         )
         conn.execute("ANALYZE chunks")
-        conn.execute("UPDATE chunks SET min_role = 4 WHERE tenant_id = 'skewed' AND doc_id::int > %s", (READABLE,))
+        # every 600th chunk stays readable; first in the index, they would be hubs that HNSW finds by luck
+        conn.execute(
+            "UPDATE chunks SET min_role = CASE WHEN doc_id::int %% %s = 0 THEN 1 ELSE 4 END WHERE tenant_id = 'skewed'",
+            (ROWS // READABLE,),
+        )
         conn.execute("CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)")
         # a small scan budget stands in for a table far larger than the default budget of 20,000
         conn.execute(f"ALTER DATABASE {conninfo_to_dict(database.admin)['dbname']} SET hnsw.max_scan_tuples = 500")
