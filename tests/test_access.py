@@ -1,4 +1,5 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
@@ -77,6 +78,38 @@ def test_database_denies_without_the_api(database):
             )
 
 
+def test_new_tenants_get_their_own_partition(client, database):
+    # the longest names allowed, different only in the last character
+    tenants = ["n" * 62 + "1", "n" * 62 + "2"]
+    for tenant in tenants:
+        caller = bearer(token(tenant, 1))
+        assert client.post(SEARCH, headers=caller, json={"query": "hello"}).json() == {"hits": []}
+        body = {"doc_id": "new", "chunks": [{"content": f"hello {tenant}", "min_role": 1}]}
+        assert client.post("/v1/documents", headers=caller, json=body).status_code == 201
+    for tenant in tenants:
+        hits = client.post(SEARCH, headers=bearer(token(tenant, 1)), json={"query": "hello"}).json()["hits"]
+        assert [hit["content"] for hit in hits] == [f"hello {tenant}"]
+    with psycopg.connect(database.admin) as conn:
+        assert conn.execute("SELECT count(DISTINCT tableoid) FROM chunks WHERE doc_id = 'new'").fetchone()[0] == 2
+
+
+def test_first_uploads_at_the_same_time(database):
+    def add(_):
+        with psycopg.connect(database.app) as conn:
+            conn.execute("SELECT add_tenant('rush')")
+
+    with ThreadPoolExecutor(8) as threads:
+        list(threads.map(add, range(16)))  # raises if any call failed
+
+
+def test_a_partition_cannot_be_read_directly(database):
+    with psycopg.connect(database.app) as conn:
+        conn.execute(CONTEXT_SQL, ("acme", "4"))
+        partition = conn.execute("SELECT 'chunks_' || md5('acme')").fetchone()[0]
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(f"SELECT 1 FROM {partition}")
+
+
 def test_health(client):
     assert client.get("/healthz").json() == {"status": "ok"}
 
@@ -85,7 +118,10 @@ def test_dead_connections_are_replaced(database):
     with make_client(database.app) as client:
         assert client.get("/healthz").status_code == 200
         with psycopg.connect(database.admin, autocommit=True) as conn:
-            conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'rbac_app'")
+            conn.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'rbac_app'"
+                " AND datname = current_database()"
+            )
         assert client.get("/healthz").status_code == 200
 
 

@@ -11,7 +11,7 @@ flowchart LR
     T --> S[SELECT with WHERE tenant and role]
     subgraph PG["PostgreSQL 16, pgvector 1.0"]
         S --> R[Row-level security: same rule again]
-        R --> D[(chunks)]
+        R --> D[("chunks, one partition per tenant")]
     end
     S -->|permitted rows only| C
 ```
@@ -47,12 +47,17 @@ The schema is [db/01_schema.sql](../db/01_schema.sql).
 - **Two layers.** The `WHERE` clause and RLS state the same rule. The tests remove each one and show that the other holds.
 - **The API is not the table owner.** Owners and superusers bypass RLS, so the API logs in as `rbac_app`.
 - **Identity is transaction-local.** `set_config(..., true)` ends with the transaction, so a pooled connection carries nothing over.
+- **One partition per tenant, each with its own HNSW index.** Another tenant's chunks are never visited, which raises recall. The
+  API does not own the table, so it cannot create partitions. It calls `add_tenant`, a function that runs as the owner and can do
+  only that, before it stores a document. A new partition briefly locks the whole table, once per tenant.
+- **Vectors stay in the row (`STORAGE PLAIN`).** By default PostgreSQL moves them out of rows over about 2 kB, and exact search
+  then needs extra page reads for each chunk.
 - **B-tree instead of GIN.** The original brief asked for GIN. GIN indexes arrays and documents; `(tenant_id, min_role)` is a
   plain equality plus range, which a B-tree serves directly.
 - **Exact search for small permitted sets.** Each search first counts the caller's permitted chunks, stopping at 5,001. Up to
   5,000 it compares all of them. Above that it lets PostgreSQL choose, usually HNSW, and falls back to exact search if the page
-  comes back short. PostgreSQL cannot make this choice alone: it assumes tenant and role are independent, so it picks HNSW for
-  a role that is rare inside a large tenant and returns too few chunks. `tests/test_recall.py` reproduces that.
+  comes back short. PostgreSQL cannot be left to make this choice: it relies on statistics that can be out of date, so it can pick
+  HNSW for a role that has become rare and return too few chunks. `tests/test_recall.py` reproduces that.
 - **Statements are not prepared**, so each plan uses the caller's real tenant size.
 - **Re-posting a `doc_id` adds chunks.** A uniqueness error would tell a low role that a document it cannot read exists.
 

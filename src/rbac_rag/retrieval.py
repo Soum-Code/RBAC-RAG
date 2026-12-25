@@ -18,14 +18,16 @@ ORDER BY embedding <=> %(vector)s::vector
 LIMIT %(top_k)s
 """
 
+# Also turns the vector index off for the rest of the transaction when the count is small, which saves a round trip.
 COUNT_SQL = """
-SELECT count(*) AS permitted FROM (
-    SELECT 1 FROM chunks WHERE tenant_id = %(tenant_id)s AND min_role <= %(role_level)s LIMIT %(limit)s
+SELECT set_config('enable_indexscan', CASE WHEN count(*) > %(exact_limit)s THEN 'on' ELSE 'off' END, true)
+FROM (
+    SELECT 1 FROM chunks WHERE tenant_id = %(tenant_id)s AND min_role <= %(role_level)s LIMIT %(exact_limit)s + 1
 ) AS sample
 """
 
 # Up to this many permitted chunks, compare all of them. An HNSW scan would mostly visit forbidden neighbours and
-# miss permitted ones, and the planner cannot see that a role is rare inside a large tenant.
+# miss permitted ones, and the planner does not know a role is rare in a tenant until the partition is analyzed.
 EXACT_LIMIT = 5000
 
 INSERT_SQL = """
@@ -82,15 +84,14 @@ def search_in(
         "tenant_id": principal.tenant_id,
         "role_level": principal.role_level,
         "top_k": top_k,
-        "limit": EXACT_LIMIT + 1,
+        "exact_limit": EXACT_LIMIT,
     }
     with conn.cursor(row_factory=dict_row) as cur:
-        permitted = cur.execute(COUNT_SQL, params).fetchall()[0]["permitted"]
-        if permitted > EXACT_LIMIT:
-            rows = cur.execute(SEARCH_SQL, params).fetchall()
-            if len(rows) == top_k:
-                return rows
-            # the index scan gave up before finding enough permitted chunks
+        index_scan = cur.execute(COUNT_SQL, params).fetchall()[0]["set_config"]
+        rows = cur.execute(SEARCH_SQL, params).fetchall()
+        if index_scan == "off" or len(rows) == top_k:
+            return rows
+        # the index scan gave up before finding enough permitted chunks
         cur.execute("SET LOCAL enable_indexscan = off")
         return cur.execute(SEARCH_SQL, params).fetchall()
 
@@ -106,6 +107,8 @@ def insert_chunks(
         (principal.tenant_id, min_role, doc_id, content, to_vector(vector))
         for (content, min_role), vector in zip(chunks, vectors, strict=True)
     ]
+    with pool.connection() as conn:  # its own transaction, so the lock for a new partition is brief
+        conn.execute("SELECT add_tenant(%s)", (principal.tenant_id,))
     with identity(pool, principal) as conn, conn.cursor() as cur:
         cur.executemany(INSERT_SQL, rows)
     return len(rows)

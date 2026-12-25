@@ -54,8 +54,8 @@ Prompt injection is left out: there is no LLM here, query text only becomes a ve
 - Embeddings: `all-MiniLM-L6-v2`, 384 dimensions, CPU. Query embedding time is reported separately.
 - Callers: tenants holding 50%, 10%, 1% and 0.1% of the rows, each searched as an executive (all roles) and as an employee
   (about a quarter of the tenant's chunks). That gives 8 permitted sizes.
-- Strategies: HNSW with iterative scan off, HNSW with iterative scan on, exact search (the planner picks the scan), HNSW on a
-  table partitioned by tenant, and the shipped search.
+- Strategies on one table shared by all tenants: HNSW with iterative scan off, HNSW with iterative scan on, and the API's search.
+  On the shipped table, partitioned by tenant: HNSW, and the API's search ("shipped").
 - Samples: 200 queries x 3 repeats per cell, in shuffled order. Recall rests on 200 independent queries, so it is
   reported with a 95% interval.
 - Latency is what the client sees for one request: BEGIN, identity, search, COMMIT.
@@ -64,6 +64,10 @@ Prompt injection is left out: there is no LLM here, query text only becomes a ve
 
 Changed after review and before the first run: the employee callers, shuffling, noise check and intervals were added, and
 repeats went from 5 to 3 to keep the larger grid short. No target was changed.
+
+Changed after the first run, which missed M7: the table was partitioned by tenant, vectors are stored in the row, and the count
+and the planner setting share a round trip. The API's search on the shared table replaced plain exact search, to separate the
+effect of partitioning. No target was changed. The README gives the results of each step.
 
 ## Scope
 

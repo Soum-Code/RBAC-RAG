@@ -61,6 +61,7 @@ def database() -> Iterator[Database]:
     with psycopg.connect(admin) as conn:
         conn.execute((ROOT / "db" / "01_schema.sql").read_text())
         for tenant in TENANTS:
+            conn.execute("SELECT add_tenant(%s)", (tenant,))
             for level in range(1, 5):
                 for number in range(DOCS_PER_LEVEL):
                     text = text_of(tenant, level, number)

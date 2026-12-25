@@ -13,43 +13,47 @@ Filtering inside an approximate vector index is safe, but it can quietly lose re
 
 | Caller may see | Iterative scan off | Iterative scan on (default since pgvector 1.0) | This API |
 |---:|---:|---:|---:|
-| 1,000 chunks | 9% | 90% | **100%** |
+| 1,000 chunks | 9% | 91% | **100%** |
 | 100 chunks | 1% | 75% | **100%** |
 
-Nothing raises an error in any of these cases. This API counts what the caller may see and compares every chunk when there are 5,000
-or fewer. Across 100 attacks it returned no unauthorized chunk. It misses one of its own speed targets, explained below.
+Nothing raises an error in any of these cases. This API gives each tenant its own partition, counts what the caller may see, and
+compares every chunk when there are 5,000 or fewer. Across 100 attacks it returned no unauthorized chunk, and at every size measured
+it adds less than 10 ms to an unfiltered search.
 
 ## Results
 
 Measured on 100,000 Wikipedia passages (`BeIR/nq`), 200 queries x 3 repeats, PostgreSQL 16, pgvector 1.0.0, on a Ryzen 7 8840HS laptop.
 
+The first two columns are plain pgvector on one table shared by all tenants. The third is this API's search on that same table,
+so the last two columns show what partitioning adds.
+
 **Recall@10** (share of the correct top 10 returned; higher is better)
 
-| Chunks the caller may see | HNSW, iterative scan off | HNSW, iterative scan on | **This API** | Partitioned by tenant |
+| Chunks the caller may see | HNSW, iterative scan off | HNSW, iterative scan on | API search, one shared table | **This API** (partitioned) |
 |---:|---:|---:|---:|---:|
-| 50,000 | 0.987 | 0.987 | **0.987** | 0.990 |
-| 12,514 | 0.922 | 0.953 | **0.953** | 0.973 |
-| 10,000 | 0.879 | 0.951 | **0.951** | 0.997 |
-| 2,489 | 0.245 | 0.909 | **1.000** | 0.981 |
-| 1,000 | 0.091 | 0.904 | **1.000** | 1.000 |
-| 243 | 0.019 | 0.892 | **1.000** | 0.998 |
-| 100 | 0.009 | 0.746 | **1.000** | 1.000 |
-| 19 | 0.001 | 0.333 | **1.000** | 1.000 |
+| 50,000 | 0.987 | 0.987 | 0.987 | **0.992** |
+| 12,514 | 0.923 | 0.955 | 0.955 | **0.972** |
+| 10,000 | 0.884 | 0.958 | 0.958 | **0.997** |
+| 2,489 | 0.246 | 0.913 | 1.000 | **1.000** |
+| 1,000 | 0.091 | 0.905 | 1.000 | **1.000** |
+| 243 | 0.020 | 0.890 | 1.000 | **1.000** |
+| 100 | 0.010 | 0.746 | 1.000 | **1.000** |
+| 19 | 0.001 | 0.327 | 1.000 | **1.000** |
 
 **p95 latency in ms** (lower is better)
 
-| Chunks the caller may see | HNSW, iterative scan off | HNSW, iterative scan on | **This API** | Partitioned by tenant |
+| Chunks the caller may see | HNSW, iterative scan off | HNSW, iterative scan on | API search, one shared table | **This API** (partitioned) |
 |---:|---:|---:|---:|---:|
-| 50,000 | 19.5 | 20.9 | **25.9** | 20.6 |
-| 12,514 | 20.3 | 21.2 | **26.6** | 21.6 |
-| 10,000 | 20.0 | 23.4 | **27.6** | 19.8 |
-| 2,489 | 19.4 | 43.1 | **52.6** | 19.2 |
-| 1,000 | 18.9 | 79.9 | **33.5** | 16.0 |
-| 243 | 19.2 | 135.8 | **24.1** | 15.5 |
-| 100 | 19.4 | 171.9 | **22.2** | 14.6 |
-| 19 | 19.3 | 201.9 | **20.9** | 15.0 |
+| 50,000 | 15.6 | 16.0 | 20.5 | **20.6** |
+| 12,514 | 15.0 | 16.7 | 22.5 | **20.6** |
+| 10,000 | 15.3 | 17.8 | 23.3 | **20.1** |
+| 2,489 | 15.4 | 33.1 | 24.7 | **24.3** |
+| 1,000 | 14.5 | 61.4 | 18.7 | **18.3** |
+| 243 | 15.3 | 113.5 | 16.1 | **16.3** |
+| 100 | 15.2 | 137.0 | 15.4 | **15.4** |
+| 19 | 28.1 | 163.1 | 15.2 | **14.7** |
 
-Unfiltered search over all chunks: recall 0.991, p95 20.6 ms. Embedding a query takes a further 18 ms (median).
+Unfiltered search over all chunks: recall 0.992, p95 16.0 ms. Embedding a query takes a further 17 ms (median).
 
 | Target ([spec](docs/SPEC.md)) | Result | |
 |---|---|---|
@@ -57,17 +61,33 @@ Unfiltered search over all chunks: recall 0.991, p95 20.6 ms. Embedding a query 
 | 20 of 20 permitted requests succeed | 20 | Met |
 | Leak checks detect 3 of 3 deliberately removed controls | 3 | Met |
 | 0 leaks with the `WHERE` filter removed (row-level security alone) | 0 | Met |
-| Recall@10 at least 0.95 at every size | lowest 0.951 | Met, narrowly |
+| Recall@10 at least 0.95 at every size | lowest 0.972 | Met |
 | Full page of results | 100% | Met |
-| p95 at most 10 ms above unfiltered search | +32.0 ms at 2,489 permitted chunks and +12.9 ms at 1,000 permitted chunks | **Missed** |
-| Containers use at most 6 GB | about 1.5 GB | Met |
+| p95 at most 10 ms above unfiltered search | at most +8.3 ms | Met, after two misses |
+| Containers use at most 6 GB | about 1.0 GB | Met |
 
-- **The missed target:** the other sizes stay within +7.0 ms. The two misses are where the API compares every permitted chunk,
-  which is exact but, most likely, slowed by reading scattered rows. Partitioning by tenant was faster at every size and kept recall at 0.973 or
-  better, so it is the next improvement. It is measured here but not shipped, because every new tenant would need its own partition.
-- **The narrow pass:** at 12,514 and 10,000 permitted chunks the 95% interval for recall reaches below 0.95, so another set of queries could miss.
-- **Noise:** other programs were running. Two identical baseline runs differed by 0.31 ms at p95, so the comparison holds, but
-  absolute times would be lower on an idle machine.
+### How the speed target was met
+
+The first version missed it: +32.0 ms at 2,489 permitted chunks and +12.9 ms at 1,000. The target stayed the same and the design changed:
+
+1. **One partition per tenant**, each with its own HNSW index. This raised the lowest recall from 0.951 to 0.973 in that run and fixed the
+   1,000-chunk case (+6.1 ms), but 2,489 chunks still cost +20.7 ms.
+2. **Vectors stored inside the row.** I had blamed scattered rows, and step 1 showed that was wrong. PostgreSQL moves a vector out of
+   any row over about 2 kB, so comparing 2,489 chunks took 7,500 extra page reads. `STORAGE PLAIN` stops that.
+3. **One round trip fewer**, because the counting query also turns the index off when the count is small.
+
+With all three, the slowest case is +8.3 ms. Steps 2 and 3 did most of that: the same search on one shared table costs +8.7 ms.
+Partitioning mainly buys recall for callers who may see 10,000 chunks or more.
+
+### How far to trust this
+
+- **Between 2,489 and 5,000 permitted chunks nothing was measured.** The API still compares every chunk there, so the cost grows with
+  the count and probably passes 10 ms before 5,000.
+- **The design was tuned on these 200 queries**, so they are not an independent test of it.
+- **Noise:** two identical baseline runs differed by 0.42 ms at p95. Other programs were running, so absolute times would be lower on
+  an idle machine.
+- **Many tenants:** in a separate check with 20 chunks each, search p95 was 11.9 ms with 10 tenants and 11.5 ms with 1,000. A tenant's first
+  upload creates its partition and took about 50 ms. More than 1,000 tenants was not tested.
 
 ## Run it
 
@@ -99,7 +119,7 @@ flowchart LR
     N -->|5,000 or fewer| E[Compare all of them]
     N -->|more| H[HNSW index, exact if the page is short]
     subgraph PG["PostgreSQL: WHERE clause and row-level security"]
-        E --> D[(chunks)]
+        E --> D[("one partition<br/>per tenant")]
         H --> D
     end
 ```
@@ -120,7 +140,7 @@ The tests use a stand-in embedding in which identical text gives an identical ve
 makes that chunk the closest match. `scripts/smoke.py` covers the real model.
 
 The benchmark downloads its corpus and embeds it on the CPU, which took about an hour here on a busy machine. The run itself took
-17 minutes and rewrites `bench/results.json`.
+about 13 minutes and rewrites `bench/results.json`.
 
 ```powershell
 uv run python bench/prepare.py

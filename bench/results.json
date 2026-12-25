@@ -7,37 +7,37 @@
     "queries": 200,
     "repeats": 3
   },
-  "p95_noise_ms": 0.31,
+  "p95_noise_ms": 0.42,
   "round_trip": {
-    "p50_ms": 1.4,
-    "p95_ms": 3.54,
-    "p99_ms": 7.76
+    "p50_ms": 1.35,
+    "p95_ms": 2.51,
+    "p99_ms": 3.35
   },
   "query_embedding": {
-    "p50_ms": 18.29,
-    "p95_ms": 25.55,
-    "p99_ms": 35.0
+    "p50_ms": 17.1,
+    "p95_ms": 33.63,
+    "p99_ms": 83.48
   },
   "unfiltered": {
-    "recall_at_10": 0.991,
+    "recall_at_10": 0.992,
     "recall_95pct_interval": [
-      0.981,
-      0.9975
+      0.9815,
+      0.9985
     ],
     "full_result_pct": 100.0,
-    "p50_ms": 10.49,
-    "p95_ms": 20.58,
-    "p99_ms": 30.14
+    "p50_ms": 9.19,
+    "p95_ms": 16.03,
+    "p99_ms": 21.03
   },
   "leaked_rows": 0,
   "targets": {
     "M5_recall": true,
     "M6_full_results": true,
-    "M7_overhead": false
+    "M7_overhead": true
   },
   "results": [
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t50",
       "role": 4,
       "permitted_rows": 50000,
@@ -48,14 +48,14 @@
         0.994
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 10.52,
-      "p95_ms": 19.48,
-      "p99_ms": 24.41,
-      "p95_overhead_ms": -1.1,
+      "p50_ms": 9.04,
+      "p95_ms": 15.6,
+      "p99_ms": 23.26,
+      "p95_overhead_ms": -0.43,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t50",
       "role": 4,
       "permitted_rows": 50000,
@@ -66,29 +66,29 @@
         0.994
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 10.5,
-      "p95_ms": 20.85,
-      "p99_ms": 30.6,
-      "p95_overhead_ms": 0.27,
+      "p50_ms": 9.32,
+      "p95_ms": 16.03,
+      "p99_ms": 25.13,
+      "p95_overhead_ms": 0.0,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t50",
       "role": 4,
       "permitted_rows": 50000,
       "permitted_pct": 50.0,
-      "recall_at_10": 1.0,
+      "recall_at_10": 0.987,
       "recall_95pct_interval": [
-        1.0,
-        1.0
+        0.9775,
+        0.994
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 131.12,
-      "p95_ms": 238.47,
-      "p99_ms": 258.74,
-      "p95_overhead_ms": 217.89,
-      "plan": "Parallel Seq Scan on chunks"
+      "p50_ms": 11.86,
+      "p95_ms": 20.5,
+      "p99_ms": 27.87,
+      "p95_overhead_ms": 4.47,
+      "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -96,17 +96,17 @@
       "role": 4,
       "permitted_rows": 50000,
       "permitted_pct": 50.0,
-      "recall_at_10": 0.99,
+      "recall_at_10": 0.9915,
       "recall_95pct_interval": [
-        0.9805,
-        0.997
+        0.9835,
+        0.9975
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 11.01,
-      "p95_ms": 20.64,
-      "p99_ms": 35.46,
-      "p95_overhead_ms": 0.06,
-      "plan": "Index Scan using chunks_t50_embedding_idx on chunks_t50 chunks_by_tenant"
+      "p50_ms": 9.28,
+      "p95_ms": 16.14,
+      "p99_ms": 21.21,
+      "p95_overhead_ms": 0.11,
+      "plan": "Index Scan using chunks_de05066ae2f33fbd14752c663ee0d043_embedding_idx on chunks_de05066ae2f33fbd14752c663ee0d043 chunks"
     },
     {
       "strategy": "shipped",
@@ -114,71 +114,71 @@
       "role": 4,
       "permitted_rows": 50000,
       "permitted_pct": 50.0,
-      "recall_at_10": 0.987,
+      "recall_at_10": 0.9915,
       "recall_95pct_interval": [
-        0.9775,
-        0.994
+        0.9835,
+        0.9975
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 13.23,
-      "p95_ms": 25.85,
-      "p99_ms": 36.88,
-      "p95_overhead_ms": 5.27,
-      "plan": "Index Scan using chunks_embedding_idx on chunks"
+      "p50_ms": 11.93,
+      "p95_ms": 20.57,
+      "p99_ms": 27.23,
+      "p95_overhead_ms": 4.54,
+      "plan": "Index Scan using chunks_de05066ae2f33fbd14752c663ee0d043_embedding_idx on chunks_de05066ae2f33fbd14752c663ee0d043 chunks"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t50",
       "role": 1,
       "permitted_rows": 12514,
       "permitted_pct": 12.514,
-      "recall_at_10": 0.9225,
+      "recall_at_10": 0.9235,
       "recall_95pct_interval": [
-        0.906,
-        0.939
+        0.9075,
+        0.9385
       ],
-      "full_result_pct": 84.5,
-      "p50_ms": 10.47,
-      "p95_ms": 20.3,
-      "p99_ms": 26.39,
-      "p95_overhead_ms": -0.28,
+      "full_result_pct": 84.0,
+      "p50_ms": 9.04,
+      "p95_ms": 14.96,
+      "p99_ms": 20.12,
+      "p95_overhead_ms": -1.07,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t50",
       "role": 1,
       "permitted_rows": 12514,
       "permitted_pct": 12.514,
-      "recall_at_10": 0.953,
+      "recall_at_10": 0.955,
       "recall_95pct_interval": [
-        0.9395,
-        0.965
+        0.943,
+        0.966
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 10.5,
-      "p95_ms": 21.23,
-      "p99_ms": 26.91,
-      "p95_overhead_ms": 0.65,
+      "p50_ms": 9.71,
+      "p95_ms": 16.73,
+      "p99_ms": 26.62,
+      "p95_overhead_ms": 0.7,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t50",
       "role": 1,
       "permitted_rows": 12514,
       "permitted_pct": 12.514,
-      "recall_at_10": 1.0,
+      "recall_at_10": 0.955,
       "recall_95pct_interval": [
-        1.0,
-        1.0
+        0.943,
+        0.966
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 76.61,
-      "p95_ms": 148.36,
-      "p99_ms": 190.79,
-      "p95_overhead_ms": 127.78,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 12.21,
+      "p95_ms": 22.5,
+      "p99_ms": 31.45,
+      "p95_overhead_ms": 6.47,
+      "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -186,17 +186,17 @@
       "role": 1,
       "permitted_rows": 12514,
       "permitted_pct": 12.514,
-      "recall_at_10": 0.973,
+      "recall_at_10": 0.972,
       "recall_95pct_interval": [
-        0.963,
-        0.982
+        0.962,
+        0.981
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 11.27,
-      "p95_ms": 21.58,
-      "p99_ms": 28.6,
-      "p95_overhead_ms": 1.0,
-      "plan": "Index Scan using chunks_t50_embedding_idx on chunks_t50 chunks_by_tenant"
+      "p50_ms": 9.24,
+      "p95_ms": 15.65,
+      "p99_ms": 24.35,
+      "p95_overhead_ms": -0.38,
+      "plan": "Index Scan using chunks_de05066ae2f33fbd14752c663ee0d043_embedding_idx on chunks_de05066ae2f33fbd14752c663ee0d043 chunks"
     },
     {
       "strategy": "shipped",
@@ -204,71 +204,71 @@
       "role": 1,
       "permitted_rows": 12514,
       "permitted_pct": 12.514,
-      "recall_at_10": 0.953,
+      "recall_at_10": 0.972,
       "recall_95pct_interval": [
-        0.9395,
-        0.965
+        0.962,
+        0.981
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 14.15,
-      "p95_ms": 26.59,
-      "p99_ms": 31.52,
-      "p95_overhead_ms": 6.01,
-      "plan": "Index Scan using chunks_embedding_idx on chunks"
+      "p50_ms": 12.05,
+      "p95_ms": 20.57,
+      "p99_ms": 25.74,
+      "p95_overhead_ms": 4.54,
+      "plan": "Index Scan using chunks_de05066ae2f33fbd14752c663ee0d043_embedding_idx on chunks_de05066ae2f33fbd14752c663ee0d043 chunks"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t10",
       "role": 4,
       "permitted_rows": 10000,
       "permitted_pct": 10.0,
-      "recall_at_10": 0.8795,
+      "recall_at_10": 0.8845,
       "recall_95pct_interval": [
-        0.859,
-        0.8985
+        0.864,
+        0.9025
       ],
-      "full_result_pct": 57.5,
+      "full_result_pct": 59.0,
+      "p50_ms": 9.16,
+      "p95_ms": 15.26,
+      "p99_ms": 20.77,
+      "p95_overhead_ms": -0.77,
+      "plan": "Index Scan using chunks_embedding_idx on chunks"
+    },
+    {
+      "strategy": "shared_hnsw_iterative_on",
+      "tenant": "t10",
+      "role": 4,
+      "permitted_rows": 10000,
+      "permitted_pct": 10.0,
+      "recall_at_10": 0.9575,
+      "recall_95pct_interval": [
+        0.9455,
+        0.9685
+      ],
+      "full_result_pct": 100.0,
       "p50_ms": 10.12,
-      "p95_ms": 19.96,
-      "p99_ms": 26.42,
-      "p95_overhead_ms": -0.62,
+      "p95_ms": 17.82,
+      "p99_ms": 25.49,
+      "p95_overhead_ms": 1.79,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_api_search",
       "tenant": "t10",
       "role": 4,
       "permitted_rows": 10000,
       "permitted_pct": 10.0,
-      "recall_at_10": 0.951,
+      "recall_at_10": 0.9575,
       "recall_95pct_interval": [
-        0.938,
-        0.9635
+        0.9455,
+        0.9685
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 11.38,
-      "p95_ms": 23.36,
-      "p99_ms": 28.98,
-      "p95_overhead_ms": 2.78,
+      "p50_ms": 13.01,
+      "p95_ms": 23.3,
+      "p99_ms": 34.37,
+      "p95_overhead_ms": 7.27,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
-    },
-    {
-      "strategy": "exact",
-      "tenant": "t10",
-      "role": 4,
-      "permitted_rows": 10000,
-      "permitted_pct": 10.0,
-      "recall_at_10": 1.0,
-      "recall_95pct_interval": [
-        1.0,
-        1.0
-      ],
-      "full_result_pct": 100.0,
-      "p50_ms": 64.83,
-      "p95_ms": 123.53,
-      "p99_ms": 149.6,
-      "p95_overhead_ms": 102.95,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -276,17 +276,17 @@
       "role": 4,
       "permitted_rows": 10000,
       "permitted_pct": 10.0,
-      "recall_at_10": 0.997,
+      "recall_at_10": 0.9965,
       "recall_95pct_interval": [
-        0.994,
-        0.9995
+        0.9935,
+        0.999
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 9.83,
-      "p95_ms": 19.77,
-      "p99_ms": 25.96,
-      "p95_overhead_ms": -0.81,
-      "plan": "Index Scan using chunks_t10_embedding_idx on chunks_t10 chunks_by_tenant"
+      "p50_ms": 8.68,
+      "p95_ms": 14.92,
+      "p99_ms": 24.24,
+      "p95_overhead_ms": -1.11,
+      "plan": "Index Scan using chunks_af7da95e0ba5ff3c49b5c11d3645db85_embedding_idx on chunks_af7da95e0ba5ff3c49b5c11d3645db85 chunks"
     },
     {
       "strategy": "shipped",
@@ -294,56 +294,56 @@
       "role": 4,
       "permitted_rows": 10000,
       "permitted_pct": 10.0,
-      "recall_at_10": 0.951,
+      "recall_at_10": 0.9965,
       "recall_95pct_interval": [
-        0.938,
-        0.9635
+        0.9935,
+        0.999
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 14.55,
-      "p95_ms": 27.59,
-      "p99_ms": 35.41,
-      "p95_overhead_ms": 7.01,
-      "plan": "Index Scan using chunks_embedding_idx on chunks"
+      "p50_ms": 11.59,
+      "p95_ms": 20.13,
+      "p99_ms": 28.69,
+      "p95_overhead_ms": 4.1,
+      "plan": "Index Scan using chunks_af7da95e0ba5ff3c49b5c11d3645db85_embedding_idx on chunks_af7da95e0ba5ff3c49b5c11d3645db85 chunks"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t10",
       "role": 1,
       "permitted_rows": 2489,
       "permitted_pct": 2.489,
-      "recall_at_10": 0.245,
+      "recall_at_10": 0.2465,
       "recall_95pct_interval": [
-        0.2245,
-        0.266
+        0.2265,
+        0.267
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 9.96,
-      "p95_ms": 19.43,
-      "p99_ms": 26.65,
-      "p95_overhead_ms": -1.15,
+      "p50_ms": 8.95,
+      "p95_ms": 15.42,
+      "p99_ms": 22.44,
+      "p95_overhead_ms": -0.61,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t10",
       "role": 1,
       "permitted_rows": 2489,
       "permitted_pct": 2.489,
-      "recall_at_10": 0.9095,
+      "recall_at_10": 0.9135,
       "recall_95pct_interval": [
-        0.893,
-        0.9235
+        0.897,
+        0.9285
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 19.63,
-      "p95_ms": 43.12,
-      "p99_ms": 52.21,
-      "p95_overhead_ms": 22.54,
+      "p50_ms": 17.19,
+      "p95_ms": 33.06,
+      "p99_ms": 44.85,
+      "p95_overhead_ms": 17.03,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t10",
       "role": 1,
       "permitted_rows": 2489,
@@ -354,11 +354,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 22.3,
-      "p95_ms": 43.7,
-      "p99_ms": 60.2,
-      "p95_overhead_ms": 23.12,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 14.86,
+      "p95_ms": 24.73,
+      "p99_ms": 32.51,
+      "p95_overhead_ms": 8.7,
+      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_tenant_id_min_role_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -366,17 +366,17 @@
       "role": 1,
       "permitted_rows": 2489,
       "permitted_pct": 2.489,
-      "recall_at_10": 0.9805,
+      "recall_at_10": 0.979,
       "recall_95pct_interval": [
-        0.9735,
-        0.9865
+        0.9715,
+        0.9855
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 10.01,
-      "p95_ms": 19.21,
-      "p99_ms": 21.47,
-      "p95_overhead_ms": -1.37,
-      "plan": "Index Scan using chunks_t10_embedding_idx on chunks_t10 chunks_by_tenant"
+      "p50_ms": 8.8,
+      "p95_ms": 15.78,
+      "p99_ms": 21.67,
+      "p95_overhead_ms": -0.25,
+      "plan": "Index Scan using chunks_af7da95e0ba5ff3c49b5c11d3645db85_embedding_idx on chunks_af7da95e0ba5ff3c49b5c11d3645db85 chunks"
     },
     {
       "strategy": "shipped",
@@ -390,50 +390,50 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 26.33,
-      "p95_ms": 52.59,
-      "p99_ms": 61.85,
-      "p95_overhead_ms": 32.01,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 12.97,
+      "p95_ms": 24.33,
+      "p99_ms": 38.68,
+      "p95_overhead_ms": 8.3,
+      "plan": "Bitmap Heap Scan on chunks_af7da95e0ba5ff3c49b5c11d3645db85 chunks; Bitmap Index Scan on chunks_af7da95e0ba5ff3c49b5c11d3645db85_tenant_id_min_role_idx"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t1",
       "role": 4,
       "permitted_rows": 1000,
       "permitted_pct": 1.0,
       "recall_at_10": 0.091,
       "recall_95pct_interval": [
-        0.0785,
+        0.079,
         0.104
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 10.21,
-      "p95_ms": 18.95,
-      "p99_ms": 23.05,
-      "p95_overhead_ms": -1.63,
+      "p50_ms": 8.98,
+      "p95_ms": 14.54,
+      "p99_ms": 23.5,
+      "p95_overhead_ms": -1.49,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t1",
       "role": 4,
       "permitted_rows": 1000,
       "permitted_pct": 1.0,
-      "recall_at_10": 0.9045,
+      "recall_at_10": 0.9055,
       "recall_95pct_interval": [
-        0.8895,
-        0.9195
+        0.8885,
+        0.9205
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 35.24,
-      "p95_ms": 79.94,
-      "p99_ms": 105.74,
-      "p95_overhead_ms": 59.36,
+      "p50_ms": 29.69,
+      "p95_ms": 61.36,
+      "p99_ms": 109.75,
+      "p95_overhead_ms": 45.33,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t1",
       "role": 4,
       "permitted_rows": 1000,
@@ -444,11 +444,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 14.03,
-      "p95_ms": 28.17,
-      "p99_ms": 35.93,
-      "p95_overhead_ms": 7.59,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 11.36,
+      "p95_ms": 18.73,
+      "p99_ms": 27.03,
+      "p95_overhead_ms": 2.7,
+      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_tenant_id_min_role_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -462,11 +462,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 7.95,
-      "p95_ms": 15.99,
-      "p99_ms": 20.51,
-      "p95_overhead_ms": -4.59,
-      "plan": "Index Scan using chunks_t1_embedding_idx on chunks_t1 chunks_by_tenant"
+      "p50_ms": 7.41,
+      "p95_ms": 13.22,
+      "p99_ms": 19.09,
+      "p95_overhead_ms": -2.81,
+      "plan": "Index Scan using chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7_embedding_idx on chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7 chunks"
     },
     {
       "strategy": "shipped",
@@ -480,50 +480,50 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 17.47,
-      "p95_ms": 33.46,
-      "p99_ms": 41.9,
-      "p95_overhead_ms": 12.88,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 10.23,
+      "p95_ms": 18.34,
+      "p99_ms": 25.8,
+      "p95_overhead_ms": 2.31,
+      "plan": "Seq Scan on chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7 chunks"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t1",
       "role": 1,
       "permitted_rows": 243,
       "permitted_pct": 0.243,
-      "recall_at_10": 0.0195,
+      "recall_at_10": 0.02,
       "recall_95pct_interval": [
-        0.013,
-        0.0255
+        0.014,
+        0.0265
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 10.13,
-      "p95_ms": 19.18,
-      "p99_ms": 32.54,
-      "p95_overhead_ms": -1.4,
+      "p50_ms": 8.78,
+      "p95_ms": 15.27,
+      "p99_ms": 21.01,
+      "p95_overhead_ms": -0.76,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t1",
       "role": 1,
       "permitted_rows": 243,
       "permitted_pct": 0.243,
-      "recall_at_10": 0.8925,
+      "recall_at_10": 0.8905,
       "recall_95pct_interval": [
-        0.876,
-        0.9095
+        0.8725,
+        0.9075
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 69.07,
-      "p95_ms": 135.85,
-      "p99_ms": 171.46,
-      "p95_overhead_ms": 115.27,
+      "p50_ms": 58.87,
+      "p95_ms": 113.47,
+      "p99_ms": 151.71,
+      "p95_overhead_ms": 97.44,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t1",
       "role": 1,
       "permitted_rows": 243,
@@ -534,11 +534,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 9.18,
-      "p95_ms": 17.28,
-      "p99_ms": 20.68,
-      "p95_overhead_ms": -3.3,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 9.16,
+      "p95_ms": 16.12,
+      "p99_ms": 22.92,
+      "p95_overhead_ms": 0.09,
+      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_tenant_id_min_role_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -552,11 +552,11 @@
         0.9995
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 8.21,
-      "p95_ms": 15.54,
-      "p99_ms": 20.95,
-      "p95_overhead_ms": -5.04,
-      "plan": "Index Scan using chunks_t1_embedding_idx on chunks_t1 chunks_by_tenant"
+      "p50_ms": 7.48,
+      "p95_ms": 13.34,
+      "p99_ms": 17.73,
+      "p95_overhead_ms": -2.69,
+      "plan": "Index Scan using chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7_embedding_idx on chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7 chunks"
     },
     {
       "strategy": "shipped",
@@ -570,50 +570,50 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 12.5,
-      "p95_ms": 24.07,
-      "p99_ms": 31.31,
-      "p95_overhead_ms": 3.49,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 9.13,
+      "p95_ms": 16.3,
+      "p99_ms": 21.32,
+      "p95_overhead_ms": 0.27,
+      "plan": "Bitmap Heap Scan on chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7 chunks; Bitmap Index Scan on chunks_83f1535f99ab0bf4e9d02dfd85d3e3f7_tenant_id_min_role_idx"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t01",
       "role": 4,
       "permitted_rows": 100,
       "permitted_pct": 0.1,
-      "recall_at_10": 0.0095,
+      "recall_at_10": 0.01,
       "recall_95pct_interval": [
-        0.0055,
-        0.014
+        0.006,
+        0.0145
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 10.02,
-      "p95_ms": 19.39,
-      "p99_ms": 27.64,
-      "p95_overhead_ms": -1.19,
+      "p50_ms": 8.79,
+      "p95_ms": 15.21,
+      "p99_ms": 28.23,
+      "p95_overhead_ms": -0.82,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t01",
       "role": 4,
       "permitted_rows": 100,
       "permitted_pct": 0.1,
       "recall_at_10": 0.7455,
       "recall_95pct_interval": [
-        0.7235,
+        0.723,
         0.767
       ],
-      "full_result_pct": 100.0,
-      "p50_ms": 86.35,
-      "p95_ms": 171.91,
-      "p99_ms": 229.58,
-      "p95_overhead_ms": 151.33,
+      "full_result_pct": 99.5,
+      "p50_ms": 71.95,
+      "p95_ms": 137.03,
+      "p99_ms": 194.16,
+      "p95_overhead_ms": 121.0,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t01",
       "role": 4,
       "permitted_rows": 100,
@@ -624,11 +624,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 8.02,
-      "p95_ms": 15.2,
-      "p99_ms": 26.36,
-      "p95_overhead_ms": -5.38,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 8.88,
+      "p95_ms": 15.45,
+      "p99_ms": 23.03,
+      "p95_overhead_ms": -0.58,
+      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_tenant_id_min_role_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -642,11 +642,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 7.0,
-      "p95_ms": 14.63,
-      "p99_ms": 19.9,
-      "p95_overhead_ms": -5.95,
-      "plan": "Index Scan using chunks_t01_embedding_idx on chunks_t01 chunks_by_tenant"
+      "p50_ms": 6.58,
+      "p95_ms": 11.89,
+      "p99_ms": 23.15,
+      "p95_overhead_ms": -4.14,
+      "plan": "Index Scan using chunks_8626084f8f75b0a8cb3f6e4b2f0ad743_embedding_idx on chunks_8626084f8f75b0a8cb3f6e4b2f0ad743 chunks"
     },
     {
       "strategy": "shipped",
@@ -660,14 +660,14 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 11.35,
-      "p95_ms": 22.19,
-      "p99_ms": 30.58,
-      "p95_overhead_ms": 1.61,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 8.65,
+      "p95_ms": 15.42,
+      "p99_ms": 19.41,
+      "p95_overhead_ms": -0.61,
+      "plan": "Seq Scan on chunks_8626084f8f75b0a8cb3f6e4b2f0ad743 chunks"
     },
     {
-      "strategy": "hnsw_iterative_off",
+      "strategy": "shared_hnsw_iterative_off",
       "tenant": "t01",
       "role": 1,
       "permitted_rows": 19,
@@ -678,32 +678,32 @@
         0.0025
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 9.82,
-      "p95_ms": 19.28,
-      "p99_ms": 25.57,
-      "p95_overhead_ms": -1.3,
+      "p50_ms": 15.4,
+      "p95_ms": 28.06,
+      "p99_ms": 36.33,
+      "p95_overhead_ms": 12.03,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "hnsw_iterative_on",
+      "strategy": "shared_hnsw_iterative_on",
       "tenant": "t01",
       "role": 1,
       "permitted_rows": 19,
       "permitted_pct": 0.019,
-      "recall_at_10": 0.333,
+      "recall_at_10": 0.3265,
       "recall_95pct_interval": [
-        0.314,
-        0.352
+        0.306,
+        0.347
       ],
       "full_result_pct": 0.0,
-      "p50_ms": 104.49,
-      "p95_ms": 201.92,
-      "p99_ms": 286.77,
-      "p95_overhead_ms": 181.34,
+      "p50_ms": 94.58,
+      "p95_ms": 163.12,
+      "p99_ms": 221.52,
+      "p95_overhead_ms": 147.09,
       "plan": "Index Scan using chunks_embedding_idx on chunks"
     },
     {
-      "strategy": "exact",
+      "strategy": "shared_api_search",
       "tenant": "t01",
       "role": 1,
       "permitted_rows": 19,
@@ -714,11 +714,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 6.76,
-      "p95_ms": 14.29,
-      "p99_ms": 19.85,
-      "p95_overhead_ms": -6.29,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 8.6,
+      "p95_ms": 15.17,
+      "p99_ms": 21.46,
+      "p95_overhead_ms": -0.86,
+      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_tenant_id_min_role_idx"
     },
     {
       "strategy": "partitioned_hnsw",
@@ -732,11 +732,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 7.55,
-      "p95_ms": 15.0,
-      "p99_ms": 21.59,
-      "p95_overhead_ms": -5.58,
-      "plan": "Index Scan using chunks_t01_embedding_idx on chunks_t01 chunks_by_tenant"
+      "p50_ms": 6.69,
+      "p95_ms": 11.52,
+      "p99_ms": 15.54,
+      "p95_overhead_ms": -4.51,
+      "plan": "Index Scan using chunks_8626084f8f75b0a8cb3f6e4b2f0ad743_embedding_idx on chunks_8626084f8f75b0a8cb3f6e4b2f0ad743 chunks"
     },
     {
       "strategy": "shipped",
@@ -750,11 +750,11 @@
         1.0
       ],
       "full_result_pct": 100.0,
-      "p50_ms": 10.88,
-      "p95_ms": 20.91,
-      "p99_ms": 27.08,
-      "p95_overhead_ms": 0.33,
-      "plan": "Bitmap Heap Scan on chunks; Bitmap Index Scan on chunks_access_idx"
+      "p50_ms": 8.6,
+      "p95_ms": 14.7,
+      "p99_ms": 20.83,
+      "p95_overhead_ms": -1.33,
+      "plan": "Seq Scan on chunks_8626084f8f75b0a8cb3f6e4b2f0ad743 chunks"
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""A role that is rare inside a large tenant: HNSW alone returns too few chunks, with no error."""
+"""A role that became rare since the last ANALYZE: HNSW alone returns too few chunks, with no error."""
 
 import psycopg
 import pytest
@@ -15,23 +15,25 @@ ROWS, READABLE = 6_000, 20
 
 @pytest.fixture(scope="module")
 def expected(database):
-    """One tenant with 20 of 6,000 chunks at level 1, beside a tenant with 6,000 at level 1.
+    """A tenant whose 6,000 chunks were all level 1 when PostgreSQL last looked. Then all but 20 moved to level 4.
 
-    PostgreSQL assumes tenant and role are independent, so it expects thousands of readable chunks and picks HNSW.
-    Returns the 10 closest readable ids.
+    PostgreSQL still expects every chunk to be readable and picks HNSW. Returns the 10 closest readable ids.
     """
     with psycopg.connect(database.admin, autocommit=True) as conn:
         conn.execute("DROP INDEX chunks_embedding_idx")  # building it afterwards is faster
+        conn.execute("SELECT add_tenant('skewed')")
+        partition = conn.execute("SELECT 'chunks_' || md5('skewed')").fetchone()[0]
+        conn.execute(f"ALTER TABLE {partition} SET (autovacuum_enabled = false)")  # keeps the old statistics
         conn.execute(
             "INSERT INTO chunks (tenant_id, min_role, doc_id, content, embedding)"
-            " SELECT CASE WHEN g <= %s THEN 'skewed' ELSE 'other' END,"
-            " CASE WHEN g <= %s OR g > %s THEN 1 ELSE 4 END, 'skewed', 'chunk ' || g,"
+            " SELECT 'skewed', 1, g, 'chunk ' || g,"
             " (SELECT array_agg(random() - 0.5) FROM generate_series(1, 384) WHERE g > 0)::vector"
             " FROM generate_series(1, %s) AS g",
-            (ROWS, READABLE, ROWS, 2 * ROWS),
+            (ROWS,),
         )
-        conn.execute("CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)")
         conn.execute("ANALYZE chunks")
+        conn.execute("UPDATE chunks SET min_role = 4 WHERE tenant_id = 'skewed' AND doc_id::int > %s", (READABLE,))
+        conn.execute("CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)")
         # a small scan budget stands in for a table far larger than the default budget of 20,000
         conn.execute(f"ALTER DATABASE {conninfo_to_dict(database.admin)['dbname']} SET hnsw.max_scan_tuples = 500")
         rows = conn.execute(

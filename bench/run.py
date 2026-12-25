@@ -1,6 +1,7 @@
 """Measure recall and SQL latency of filtered vector search. Run bench/prepare.py first.
 
-Loads its own database (rbac_bench) and writes bench/results.json.
+Loads its own database (rbac_bench) and writes bench/results.json. The chunks are stored twice: in the shipped table,
+partitioned by tenant, and in shared.chunks, one table with one HNSW index for all tenants.
 """
 
 import json
@@ -34,15 +35,15 @@ UNFILTERED_SQL = """
 SELECT id, doc_id, content, min_role, 1 - (embedding <=> %(vector)s::vector) AS score
 FROM chunks ORDER BY embedding <=> %(vector)s::vector LIMIT %(top_k)s
 """
-PARTITIONED_SQL = SEARCH_SQL.replace("FROM chunks", "FROM chunks_by_tenant")
 
-# name -> (SQL, planner settings applied on top of the API's own). enable_sort=off forces the HNSW index.
-STRATEGIES: dict[str, tuple[str, dict[str, str]]] = {
-    "hnsw_iterative_off": (SEARCH_SQL, {"hnsw.iterative_scan": "off", "enable_sort": "off"}),
-    "hnsw_iterative_on": (SEARCH_SQL, {"enable_sort": "off"}),
-    "exact": (SEARCH_SQL, {"enable_indexscan": "off"}),
-    "partitioned_hnsw": (PARTITIONED_SQL, {"enable_sort": "off"}),
-    "shipped": (SEARCH_SQL, {}),  # not run as SQL: calls the API's own search function
+# name -> (schema, planner settings applied on top of the API's own). enable_sort=off forces the HNSW index.
+# None = not run as plain SQL: calls the API's own search function.
+STRATEGIES: dict[str, tuple[str, dict[str, str] | None]] = {
+    "shared_hnsw_iterative_off": ("shared", {"hnsw.iterative_scan": "off", "enable_sort": "off"}),
+    "shared_hnsw_iterative_on": ("shared", {"enable_sort": "off"}),
+    "shared_api_search": ("shared", None),  # the API's search without partitions
+    "partitioned_hnsw": ("public", {"enable_sort": "off"}),
+    "shipped": ("public", None),
 }
 
 
@@ -64,25 +65,27 @@ def load(corpus: Any, texts: list[str], tenants: list[str], roles: list[int]) ->
     with psycopg.connect(dsn("postgres", "POSTGRES_PASSWORD", "rbac_bench"), autocommit=True) as conn:
         conn.execute((HERE.parent / "db" / "01_schema.sql").read_text())
         conn.execute("DROP INDEX chunks_embedding_idx")  # rebuilt after loading, which is much faster
+        for tenant in TENANTS:
+            conn.execute("SELECT add_tenant(%s)", (tenant,))
         copy_sql = "COPY chunks (tenant_id, min_role, doc_id, content, embedding) FROM STDIN"
         with conn.cursor() as cur, cur.copy(copy_sql) as copy:
             for i, (tenant, role, text) in enumerate(zip(tenants, roles, texts, strict=True)):
                 copy.write_row((tenant, role, str(i), text.replace("\x00", ""), to_vector(corpus[i].tolist())))
         conn.execute("SET max_parallel_maintenance_workers = 7")
         conn.execute("CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)")
-        conn.execute("CREATE TABLE chunks_by_tenant (LIKE chunks) PARTITION BY LIST (tenant_id)")
-        for tenant in TENANTS:
-            conn.execute(
-                f"CREATE TABLE chunks_{tenant} PARTITION OF chunks_by_tenant FOR VALUES IN ('{tenant}')"
-            )
-        conn.execute("INSERT INTO chunks_by_tenant SELECT * FROM chunks")
-        conn.execute("CREATE INDEX ON chunks_by_tenant USING hnsw (embedding vector_cosine_ops)")
-        conn.execute("ALTER TABLE chunks_by_tenant ENABLE ROW LEVEL SECURITY")
+        conn.execute("CREATE SCHEMA shared")
+        conn.execute("CREATE TABLE shared.chunks (LIKE chunks INCLUDING STORAGE)")
+        # in the original random order: COPY into partitions does not change the ids
+        conn.execute("INSERT INTO shared.chunks SELECT * FROM chunks ORDER BY id")
+        conn.execute("CREATE INDEX ON shared.chunks (tenant_id, min_role)")
+        conn.execute("CREATE INDEX ON shared.chunks USING hnsw (embedding vector_cosine_ops)")
+        conn.execute("ALTER TABLE shared.chunks ENABLE ROW LEVEL SECURITY")
         policy = "SELECT pg_get_expr(polqual, polrelid) FROM pg_policy WHERE polname = 'chunks_access'"
         row = conn.execute(policy).fetchone()
         assert row is not None
-        conn.execute(f"CREATE POLICY chunks_access ON chunks_by_tenant TO rbac_app USING ({row[0]})")
-        conn.execute("GRANT SELECT ON chunks_by_tenant TO rbac_app")
+        conn.execute(f"CREATE POLICY chunks_access ON shared.chunks TO rbac_app USING ({row[0]})")
+        conn.execute("GRANT USAGE ON SCHEMA shared TO rbac_app")
+        conn.execute("GRANT SELECT ON shared.chunks TO rbac_app")
         conn.execute("VACUUM ANALYZE")
 
 
@@ -104,14 +107,14 @@ def run_search(
     params = {"vector": to_vector(vector), "top_k": TOP_K}
     if caller is None:
         return conn.execute(UNFILTERED_SQL, params).fetchall(), 0.0
-    if name == "shipped":
+    settings = STRATEGIES[name][1]
+    if settings is None:
         return search_in(conn, principal(caller), vector, TOP_K), 0.0
-    sql, settings = STRATEGIES[name]
     started = time.perf_counter()
     for key, value in settings.items():
         conn.execute("SELECT set_config(%s, %s, true)", (key, value))
     forcing = time.perf_counter() - started
-    return conn.execute(sql, params | {"tenant_id": caller[0], "role_level": caller[1]}).fetchall(), forcing
+    return conn.execute(SEARCH_SQL, params | {"tenant_id": caller[0], "role_level": caller[1]}).fetchall(), forcing
 
 
 def timed(
@@ -132,7 +135,7 @@ def plan_of(conn: Connection[Any], name: str, caller: tuple[str, int], vector: l
         params = {
             "vector": to_vector(vector), "top_k": TOP_K, "tenant_id": caller[0], "role_level": caller[1]
         }
-        lines = [row["QUERY PLAN"] for row in conn.execute("EXPLAIN (COSTS OFF) " + STRATEGIES[name][0], params)]
+        lines = [row["QUERY PLAN"] for row in conn.execute("EXPLAIN (COSTS OFF) " + SEARCH_SQL, params)]
     return "; ".join(dict.fromkeys(line.strip(" ->") for line in lines if "Scan" in line))
 
 
@@ -162,13 +165,14 @@ def main() -> None:
     cutoff = {caller: cutoffs(similarity[:, mask]) for caller, mask in allowed.items()}
     cutoff_all = cutoffs(similarity)
 
-    app: Connection[Any] = psycopg.connect(
-        dsn("rbac_app", "APP_DB_PASSWORD", "rbac_bench"), autocommit=True, prepare_threshold=None, row_factory=dict_row
-    )
-    admin: Connection[Any] = psycopg.connect(
-        dsn("postgres", "POSTGRES_PASSWORD", "rbac_bench"),
-        autocommit=True, prepare_threshold=None, row_factory=dict_row,
-    )
+    def connect(user: str, key: str, schema: str) -> Connection[Any]:
+        return psycopg.connect(
+            dsn(user, key, "rbac_bench"), options=f"-c search_path={schema},public",
+            autocommit=True, prepare_threshold=None, row_factory=dict_row,
+        )
+
+    apps = {schema: connect("rbac_app", "APP_DB_PASSWORD", schema) for schema in ("public", "shared")}
+    admin = connect("postgres", "POSTGRES_PASSWORD", "shared")  # the baseline searches the index over all chunks
 
     # The baseline is measured twice. The gap between two identical cells is the noise of this machine.
     Cell = tuple[str, tuple[str, int] | None]
@@ -186,7 +190,9 @@ def main() -> None:
             order.shuffle(cells)  # so a slow moment on the machine is shared by every cell
             for cell in cells:
                 name, caller = cell
-                elapsed, rows = timed(admin if caller is None else app, name, caller, vector)
+                elapsed, rows = timed(
+                    admin if caller is None else apps[STRATEGIES[name][0]], name, caller, vector
+                )
                 if repeat == 0:
                     continue
                 docs = [int(row["doc_id"]) for row in rows]
@@ -197,7 +203,7 @@ def main() -> None:
                 if caller is not None:
                     leaked += sum(not allowed[caller][d] for d in docs)
             tick = time.perf_counter()
-            app.execute("SELECT 1").fetchall()
+            apps["public"].execute("SELECT 1").fetchall()
             round_trip.append((time.perf_counter() - tick) * 1000)
         print(f"pass {repeat} of {REPEATS} done, {time.perf_counter() - started:.0f}s", flush=True)
 
@@ -231,7 +237,7 @@ def main() -> None:
                     "permitted_rows": permitted, "permitted_pct": round(100 * permitted / len(texts), 3),
                     **stats,
                     "p95_overhead_ms": round(stats["p95_ms"] - base["p95_ms"], 2),
-                    "plan": plan_of(app, name, caller, queries[0].tolist()),
+                    "plan": plan_of(apps[STRATEGIES[name][0]], name, caller, queries[0].tolist()),
                 }
             )
     version = admin.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'").fetchall()
@@ -259,7 +265,7 @@ def main() -> None:
     print(json.dumps({k: v for k, v in report.items() if k != "results"}, indent=1))
     for r in results:
         print(
-            f"{r['permitted_rows']:>6} {r['strategy']:<19} recall {r['recall_at_10']:.3f} "
+            f"{r['permitted_rows']:>6} {r['strategy']:<25} recall {r['recall_at_10']:.3f} "
             f"full {r['full_result_pct']:>5}% "
             f"p50 {r['p50_ms']:>6} p95 {r['p95_ms']:>6} p99 {r['p99_ms']:>6}  {r['plan']}"
         )
