@@ -156,4 +156,7 @@ uv run python bench/run.py
 - A token works until it expires (15 minutes at most), even if the role was revoked.
 - A chunk stored with the wrong role label is served under that label.
 - Tenants and roles in the benchmark are synthetic and assigned at random.
-- There is no licence file yet. The benchmark corpus is CC BY-SA 4.0 and is downloaded, not included.
+
+## Licence
+
+[MIT](LICENSE). The benchmark corpus is CC BY-SA 4.0 and is downloaded, not included.
