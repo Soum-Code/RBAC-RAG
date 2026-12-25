@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: cp .env.example .env
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: docker compose up -d --wait db
+      - name: Permitted access
+        run: uv run pytest -q tests/test_access.py
+      - name: Leakage gate (100 attacks)
+        run: uv run pytest -q tests/test_adversarial.py
+      - name: Leakage gate detects broken controls
+        run: uv run pytest -q tests/test_faults.py
+      - name: Recall for rare roles
+        run: uv run pytest -q tests/test_recall.py
+      - name: Real image and model
+        run: |
+          docker compose up -d --build --wait
+          docker compose exec -T api python scripts/smoke.py
