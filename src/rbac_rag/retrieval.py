@@ -18,9 +18,12 @@ ORDER BY embedding <=> %(vector)s::vector
 LIMIT %(top_k)s
 """
 
-# Also turns the vector index off for the rest of the transaction when the count is small, which saves a round trip.
+# Also sets up the search, which saves a round trip: no vector index when the count is small, and a wider index scan
+# for a large page.
 COUNT_SQL = """
 SELECT set_config('enable_indexscan', CASE WHEN count(*) > %(exact_limit)s THEN 'on' ELSE 'off' END, true)
+           AS index_scan,
+       set_config('hnsw.ef_search', %(ef_search)s, true)
 FROM (
     SELECT 1 FROM chunks WHERE tenant_id = %(tenant_id)s AND min_role <= %(role_level)s LIMIT %(exact_limit)s + 1
 ) AS sample
@@ -86,9 +89,10 @@ def search_in(
         "role_level": principal.role_level,
         "top_k": top_k,
         "exact_limit": EXACT_LIMIT,
+        "ef_search": str(max(100, 4 * top_k)),
     }
     with conn.cursor(row_factory=dict_row) as cur:
-        index_scan = cur.execute(COUNT_SQL, params).fetchall()[0]["set_config"]
+        index_scan = cur.execute(COUNT_SQL, params).fetchall()[0]["index_scan"]
         rows = cur.execute(SEARCH_SQL, params).fetchall()
         if index_scan == "off" or len(rows) == top_k:
             return rows
@@ -106,7 +110,8 @@ def insert_chunks(
 ) -> int:
     rows = [
         (principal.tenant_id, min_role, doc_id, content, to_vector(vector))
-        for (content, min_role), vector in zip(chunks, vectors, strict=True)
+        # sorted: two uploads of the same chunks in a different order would deadlock on the unique index
+        for (content, min_role), vector in sorted(zip(chunks, vectors, strict=True))
     ]
     with pool.connection() as conn:  # its own transaction, so other new tenants wait only briefly
         conn.execute("SELECT add_tenant(%s)", (principal.tenant_id,))

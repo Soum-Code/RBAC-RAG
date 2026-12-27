@@ -39,7 +39,8 @@ FastAPI serves the OpenAPI document at `/openapi.json` and `/docs`.
 
 Unknown body fields get 422, so a `tenant_id` in the body is an error and not silently ignored. Text longer than the model's
 256 tokens also gets 422, because the model would ignore the rest of it. A body over 5 MB gets 413,
-before the token is checked. When the database is unreachable the API answers 503.
+before the token is checked. When the database is unreachable, or 4 uploads are
+already running, the API answers 503.
 
 ## Schema decisions
 

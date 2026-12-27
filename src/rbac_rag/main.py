@@ -19,6 +19,7 @@ from rbac_rag.retrieval import insert_chunks, make_pool, search
 
 # The largest valid upload, 100 chunks of 4,000 characters written as 12-byte JSON escapes, is just over 4.8 MB.
 MAX_BODY = 5_000_000
+MAX_UPLOADS = 4  # at once: an upload keeps a worker thread busy, and searches and health checks need the others
 Embedder = Callable[[list[str]], list[list[float]]]
 log = logging.getLogger("rbac_rag")
 
@@ -143,6 +144,7 @@ def create_app(settings: Settings | None = None, embedder: Embedder | None = Non
 
     app = FastAPI(title="RBAC-RAG", version="0.1.0", lifespan=lifespan)
     app.state.settings = config
+    uploads = threading.BoundedSemaphore(MAX_UPLOADS)
     app.add_middleware(LimitBody)
 
     @app.exception_handler(RequestValidationError)
@@ -189,9 +191,14 @@ def create_app(settings: Settings | None = None, embedder: Embedder | None = Non
     def add_document(body: DocumentRequest, caller: Caller, request: Request) -> DocumentResponse:
         if any(chunk.min_role > caller.role_level for chunk in body.chunks):
             raise HTTPException(403, "min_role is above your own role level")
-        vectors = request.app.state.embed([chunk.content for chunk in body.chunks])
-        chunks = [(chunk.content, chunk.min_role) for chunk in body.chunks]
-        inserted = insert_chunks(request.app.state.pool, caller, body.doc_id, chunks, vectors)
+        if not uploads.acquire(blocking=False):
+            raise HTTPException(503, "too many uploads at once, try again", headers={"Retry-After": "1"})
+        try:
+            vectors = request.app.state.embed([chunk.content for chunk in body.chunks])
+            chunks = [(chunk.content, chunk.min_role) for chunk in body.chunks]
+            inserted = insert_chunks(request.app.state.pool, caller, body.doc_id, chunks, vectors)
+        finally:
+            uploads.release()
         fields = {"tenant_id": caller.tenant_id, "sub": caller.sub, "inserted": inserted}
         log.info("ingest", extra={"fields": fields})
         return DocumentResponse(inserted=inserted)

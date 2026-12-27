@@ -1,15 +1,19 @@
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 
-from rbac_rag.main import MAX_BODY
-from rbac_rag.retrieval import CONTEXT_SQL
+from rbac_rag.auth import Principal
+from rbac_rag.config import Settings
+from rbac_rag.main import MAX_BODY, MAX_UPLOADS, create_app
+from rbac_rag.retrieval import CONTEXT_SQL, insert_chunks, make_pool
 from tests.attacks import SEARCH, bearer, token
-from tests.conftest import DOCS_PER_LEVEL, make_client, text_of
+from tests.conftest import DOCS_PER_LEVEL, SECRET, fake_embed, make_client, text_of
 
 # 2 tenants x (own level or any level below) = 20 permitted combinations
 PERMITTED = [
@@ -18,6 +22,13 @@ PERMITTED = [
     for caller in range(1, 5)
     for level in range(1, caller + 1)
 ]
+
+
+@pytest.fixture(autouse=True)
+def only_seed_chunks_remain(database):
+    yield
+    with psycopg.connect(database.admin) as conn:
+        conn.execute("DELETE FROM chunks WHERE doc_id <> 'seed'")
 
 
 def test_there_are_20_permitted_cases():
@@ -34,7 +45,7 @@ def test_permitted_chunk_is_the_top_hit(client, tenant, caller, level):
     assert len(hits) == 10
 
 
-def test_ingest_then_search_respects_tenant_and_role(client, database):
+def test_ingest_then_search_respects_tenant_and_role(client):
     body = {"doc_id": "d1", "chunks": [{"content": "initech merger plan", "min_role": 3}]}
     created = client.post("/v1/documents", headers=bearer(token("initech", 3)), json=body)
     assert (created.status_code, created.json()) == (201, {"inserted": 1})
@@ -46,8 +57,6 @@ def test_ingest_then_search_respects_tenant_and_role(client, database):
 
     assert found("initech", 3) and found("initech", 4)
     assert not found("initech", 2) and not found("acme", 4)
-    with psycopg.connect(database.admin) as conn:
-        conn.execute("DELETE FROM chunks WHERE doc_id = 'd1'")
 
 
 @pytest.mark.parametrize(
@@ -92,7 +101,43 @@ def test_a_repeated_upload_adds_nothing(client, database):
     # the same text at a level the caller can read is stored, so the reply does not reveal the level 4 copy
     assert upload(1, "salaries", 1) == {"inserted": 1}
     with psycopg.connect(database.admin) as conn:
-        assert conn.execute("DELETE FROM chunks WHERE doc_id = 'retry'").rowcount == 3
+        assert conn.execute("SELECT count(*) FROM chunks WHERE doc_id = 'retry'").fetchone()[0] == 3
+
+
+def test_the_same_document_uploaded_twice_at_once(database):
+    # in opposite order, each upload would hold chunks the other one waits for
+    texts = [f"twin {i}" for i in range(100)]
+    caller = Principal(sub="u1", tenant_id="twins", role_level=1, iat=0, exp=1)
+
+    def upload(order):
+        return insert_chunks(pool, caller, "twin", [(text, 1) for text in order], fake_embed(order))
+
+    with make_pool(database.app, 2) as pool, ThreadPoolExecutor(2) as threads:
+        assert sum(threads.map(upload, [texts, texts[::-1]])) == 100
+
+
+def test_uploads_cannot_take_every_worker(database):
+    started, finish = threading.Semaphore(0), threading.Event()
+
+    def slow_embed(texts):
+        started.release()
+        finish.wait(10)
+        return fake_embed(texts)
+
+    settings = Settings(database_url=database.app, jwt_secret=SECRET, pool_size=1)
+    body = {"doc_id": "slow", "chunks": [{"content": "slow", "min_role": 1}]}
+
+    def upload():
+        return client.post("/v1/documents", headers=bearer(token("slow", 1)), json=body)
+
+    with TestClient(create_app(settings, slow_embed)) as client, ThreadPoolExecutor(MAX_UPLOADS) as threads:
+        running = [threads.submit(upload) for _ in range(MAX_UPLOADS)]
+        assert all(started.acquire(timeout=5) for _ in running)
+        refused = upload()
+        finish.set()
+        assert refused.status_code == 503
+        assert [r.result().status_code for r in running] == [201] * MAX_UPLOADS
+        assert upload().status_code == 201  # the places are free again
 
 
 def test_an_oversized_body_is_refused_without_a_token(client):
@@ -100,15 +145,13 @@ def test_an_oversized_body_is_refused_without_a_token(client):
     assert response.status_code == 413
 
 
-def test_the_largest_valid_upload_fits(client, database):
+def test_the_largest_valid_upload_fits(client):
     # 100 chunks of 4,000 characters, each written as a 12-byte JSON escape
     chunks = [{"content": "\U0001f600" * 3_996 + f"{i:04}", "min_role": 1} for i in range(100)]
     body = {"doc_id": "big", "chunks": chunks}
     headers = bearer(token("acme", 1)) | {"Content-Type": "application/json"}
     response = client.post("/v1/documents", content=json.dumps(body), headers=headers)
     assert response.json() == {"inserted": 100}
-    with psycopg.connect(database.admin) as conn:
-        conn.execute("DELETE FROM chunks WHERE doc_id = 'big'")
 
 
 def test_new_tenants_get_their_own_partition(client, database):
@@ -124,7 +167,6 @@ def test_new_tenants_get_their_own_partition(client, database):
         assert [hit["content"] for hit in hits] == [f"hello {tenant}"]
     with psycopg.connect(database.admin) as conn:
         assert conn.execute("SELECT count(DISTINCT tableoid) FROM chunks WHERE doc_id = 'new'").fetchone()[0] == 2
-        conn.execute("DELETE FROM chunks WHERE doc_id = 'new'")
 
 
 def test_first_uploads_at_the_same_time(database):

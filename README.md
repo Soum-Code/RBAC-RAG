@@ -24,7 +24,7 @@ it adds less than 10 ms to an unfiltered search.
 
 Measured on 100,000 Wikipedia passages (`BeIR/nq`), 200 queries x 3 repeats, PostgreSQL 16, pgvector 1.0.0, on a Ryzen 7 8840HS laptop.
 
-The first two columns are plain pgvector on one table shared by all tenants. The third is this API's search on that same table,
+The first two columns are plain pgvector (`ef_search` = 100) on one table shared by all tenants. The third is this API's search on that same table,
 so the last two columns show what partitioning adds.
 
 **Recall@10** (share of the correct top 10 returned; higher is better)
@@ -91,7 +91,10 @@ Partitioning mainly buys recall for callers who may see 10,000 chunks or more.
 - **Many tenants:** in a separate check with 20 chunks each, search p95 was 8.6 ms with 10 tenants and 8.1 ms with 1,000. A tenant's first
   upload creates its partition and took about 30 ms. More than 1,000 tenants was not tested.
 - **Searches during uploads:** both share one embedding model. While 100 long chunks were being added, a search waited up to 0.17 s for
-  its embedding. The tables above were measured without uploads running.
+  its embedding. At most 4 uploads run at once and further ones get a 503, so they cannot block other tenants completely. The tables
+  above were measured without uploads running.
+- **Larger pages:** the tables are for 10 results. For 50, the most the API allows, recall@50 was 0.957 at 12,514 permitted chunks and
+  0.991 or better at 10,000 and 50,000, with a wider and slower index scan. Latency was not benchmarked for that size.
 
 ## Run it
 
@@ -157,7 +160,8 @@ uv run python bench/run.py
 - 100 passing attacks do not prove that no leak exists. They cover known failure points.
 - There is no LLM here, so prompt injection is out of scope. This API limits what an LLM can be given, not what it does with it.
 - A token works until it expires (15 minutes at most), even if the role was revoked.
-- A chunk stored with the wrong role label is served under that label.
+- A chunk stored with the wrong role label is served under that label. Uploading it again at a higher level adds a second copy and
+  leaves the first one readable. The API cannot change or delete a chunk; the database owner has to.
 - Tenants and roles in the benchmark are synthetic and assigned at random.
 
 ## Licence
